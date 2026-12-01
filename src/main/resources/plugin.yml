@@ -1,0 +1,19 @@
+name: ${name}
+version: ${version}
+main: com.lunarzombieapocalyps.LunarZombieApocalypsPlugin
+api-version: '26.3'
+author: minecraftdeveloper
+description: Paper 26.3 zombie apocalypse pursuit, digging, block-placing, and utility/vehicle breaking plugin.
+commands:
+  lunarzombie:
+    description: Manage LunarZombieApocalyps configuration and status.
+    usage: /<command> <reload|status>
+    aliases: [lza]
+    permission: lunarzombieapocalyps.admin
+permissions:
+  lunarzombieapocalyps.admin:
+    description: Allows reloading and inspecting LunarZombieApocalyps.
+    default: op
+  lunarzombieapocalyps.bypass:
+    description: Prevents zombies from targeting the player via LunarZombieApocalyps non-LOS pursuit.
+    default: false

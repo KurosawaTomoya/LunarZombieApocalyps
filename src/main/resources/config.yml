@@ -1,0 +1,80 @@
+# LunarZombieApocalyps configuration (Paper 26.3)
+
+enabled: true
+
+# Worlds allowed to run apocalypse behavior. Leave empty to allow all loaded worlds.
+allowed-worlds: []
+
+# Respect vanilla world gamerule mobGriefing before breaking/placing blocks or vehicles.
+respect-mob-griefing-gamerule: true
+
+pursuit:
+  # Maximum distance in blocks to acquire and track players without line of sight.
+  range: 64.0
+  # Targetable player game modes (defaults to SURVIVAL and ADVENTURE; CREATIVE/SPECTATOR excluded).
+  target-game-modes:
+    - SURVIVAL
+    - ADVENTURE
+  # Pathfinding speed multiplier when moving toward a tracked player.
+  move-speed: 1.05
+
+interaction:
+  # Maximum Euclidean reach radius (in blocks) for block breaking, block placing, and vehicle breaking.
+  radius: 3.0
+  # Maximum Y level (inclusive) for standard digging by ZOMBIE, HUSK, DROWNED (and their baby forms).
+  standard-dig-max-y: 60
+  # Progressive block breaking based on block hardness (sends block crack animation to nearby players).
+  progressive-digging: true
+  # Base dig hits required for hardness ~1.5 blocks; scaled by hardness and clamped.
+  min-dig-steps: 1
+  max-dig-steps: 12
+  # Whether broken blocks drop items naturally (except protected containers/waterlogged safeguards).
+  drop-broken-blocks: true
+  # Material placed by ZOMBIE_VILLAGER when bridging or pillaring toward a player.
+  villager-place-material: COBBLESTONE
+  # Maximum vertical gap or chase delta where a zombie villager will pillar/bridge.
+  villager-allow-bridging: true
+  villager-allow-pillaring: true
+
+cooldowns:
+  # Cooldown in server ticks (20 ticks = 1 second) per zombie.
+  dig-ticks: 20
+  place-ticks: 25
+  utility-break-ticks: 15
+  vehicle-break-ticks: 20
+
+scheduler:
+  # Interval in ticks between AI scans (5 ticks = 0.25s).
+  tick-interval: 5
+  # Hard upper bounds per scheduler cycle to prevent TPS spikes.
+  max-zombies-per-cycle: 40
+  max-block-ops-per-cycle: 16
+  max-vehicle-breaks-per-cycle: 8
+  # Remove stale zombie tracking state after this many ticks without activity.
+  stale-state-ticks: 600
+
+safety:
+  # Keep the mandatory core protected blocks active even if omitted from protected-blocks below.
+  enforce-core-protected-blocks: true
+  # Protect blocks holding inventories (chests, barrels, shulker boxes, hoppers, furnaces, etc.)
+  # to prevent unauthorized inventory destruction loopholes.
+  protect-inventory-containers: true
+  # Protect inventory-carrying vehicles (ChestBoat, StorageMinecart, HopperMinecart) by default.
+  # CommandMinecart is ALWAYS protected regardless of this setting.
+  protect-inventory-vehicles: true
+  # When breaking a waterlogged block, leave WATER behind instead of deleting the water source.
+  preserve-waterlogged-fluid: true
+  # Additional or explicit protected block materials.
+  protected-blocks:
+    - BEDROCK
+    - BARRIER
+    - COMMAND_BLOCK
+    - CHAIN_COMMAND_BLOCK
+    - REPEATING_COMMAND_BLOCK
+    - STRUCTURE_BLOCK
+    - STRUCTURE_VOID
+    - JIGSAW
+    - NETHER_PORTAL
+    - END_PORTAL
+    - END_PORTAL_FRAME
+    - END_GATEWAY
