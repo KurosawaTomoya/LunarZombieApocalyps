@@ -1,9 +1,9 @@
 name: ${name}
 version: ${version}
 main: com.lunarzombieapocalyps.LunarZombieApocalypsPlugin
-api-version: '26.3'
+api-version: '1.21.11'
 author: minecraftdeveloper
-description: Paper 26.3 zombie apocalypse pursuit, digging, block-placing, and utility/vehicle breaking plugin.
+description: Paper 1.21.11 zombie apocalypse pursuit, digging, block-placing, and utility/vehicle breaking plugin.
 commands:
   lunarzombie:
     description: Manage LunarZombieApocalyps configuration and status.

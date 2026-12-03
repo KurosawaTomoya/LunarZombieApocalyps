@@ -12,7 +12,7 @@ repositories {
     }
 }
 
-val paperApiVersion = "26.3.build.273-stable"
+val paperApiVersion = "1.21.11-R0.1-SNAPSHOT"
 
 dependencies {
     compileOnly("io.papermc.paper:paper-api:$paperApiVersion")
@@ -24,12 +24,12 @@ dependencies {
 }
 
 java {
-    toolchain.languageVersion.set(JavaLanguageVersion.of(25))
+    toolchain.languageVersion.set(JavaLanguageVersion.of(21))
 }
 
 tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
-    options.release.set(25)
+    options.release.set(21)
     options.compilerArgs.addAll(listOf("-Xlint:all", "-Xlint:-processing"))
 }
 

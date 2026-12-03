@@ -19,8 +19,6 @@ import org.bukkit.block.BlockState;
 import org.bukkit.block.Container;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.block.data.Waterlogged;
-import org.bukkit.damage.DamageSource;
-import org.bukkit.damage.DamageType;
 import org.bukkit.entity.Boat;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
@@ -343,18 +341,13 @@ public final class ZombieApocalypseController implements Listener {
     }
 
     private boolean destroyVehicleSafely(Zombie zombie, Vehicle vehicle) {
-        DamageSource source = DamageSource.builder(DamageType.MOB_ATTACK)
-                .withCausingEntity(zombie)
-                .withDirectEntity(zombie)
-                .build();
-
-        VehicleDamageEvent damageEvent = new VehicleDamageEvent(vehicle, source, zombie, 40.0);
+        VehicleDamageEvent damageEvent = new VehicleDamageEvent(vehicle, zombie, 40.0);
         Bukkit.getPluginManager().callEvent(damageEvent);
         if (damageEvent.isCancelled()) {
             return false;
         }
 
-        VehicleDestroyEvent destroyEvent = new VehicleDestroyEvent(vehicle, source, zombie);
+        VehicleDestroyEvent destroyEvent = new VehicleDestroyEvent(vehicle, zombie);
         Bukkit.getPluginManager().callEvent(destroyEvent);
         if (destroyEvent.isCancelled()) {
             return false;

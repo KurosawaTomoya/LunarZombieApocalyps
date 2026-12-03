@@ -7,7 +7,7 @@ import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
- * Main Paper 26.3 plugin entrypoint for LunarZombieApocalyps.
+ * Main Paper 1.21.11 plugin entrypoint for LunarZombieApocalyps.
  */
 public final class LunarZombieApocalypsPlugin extends JavaPlugin {
 
@@ -28,7 +28,7 @@ public final class LunarZombieApocalypsPlugin extends JavaPlugin {
             command.setTabCompleter(executor);
         }
 
-        getLogger().info("LunarZombieApocalyps enabled (Paper 26.3): pursuitRange="
+        getLogger().info("LunarZombieApocalyps enabled (target Paper 1.21.11, server " + getServer().getMinecraftVersion() + "): pursuitRange="
                 + pluginConfig.getPursuitRange()
                 + ", radius=" + pluginConfig.getInteractionRadius()
                 + ", standardDigMaxY=" + pluginConfig.getStandardDigMaxY()

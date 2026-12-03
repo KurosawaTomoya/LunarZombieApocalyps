@@ -6,6 +6,7 @@ import org.bukkit.Material;
 
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
@@ -27,33 +28,67 @@ public final class ApocalypseRuleEngine {
     ));
 
     /**
-     * Special utility blocks breakable by ALL zombie variants at ANY Y within radius 3
-     * (torches, lanterns, campfires, jack-o-lanterns including Paper 26.3 variants).
+     * Optional version-dependent utility block names resolved safely by name at runtime
+     * (e.g. Copper Age torches/lanterns) so missing enum constants never break startup.
      */
-    public static final Set<Material> SPECIAL_UTILITY_BLOCKS = Collections.unmodifiableSet(EnumSet.of(
-            Material.TORCH,
-            Material.WALL_TORCH,
-            Material.SOUL_TORCH,
-            Material.SOUL_WALL_TORCH,
-            Material.REDSTONE_TORCH,
-            Material.REDSTONE_WALL_TORCH,
-            Material.COPPER_TORCH,
-            Material.COPPER_WALL_TORCH,
-            Material.LANTERN,
-            Material.SOUL_LANTERN,
-            Material.SEA_LANTERN,
-            Material.COPPER_LANTERN,
-            Material.EXPOSED_COPPER_LANTERN,
-            Material.WEATHERED_COPPER_LANTERN,
-            Material.OXIDIZED_COPPER_LANTERN,
-            Material.WAXED_COPPER_LANTERN,
-            Material.WAXED_EXPOSED_COPPER_LANTERN,
-            Material.WAXED_WEATHERED_COPPER_LANTERN,
-            Material.WAXED_OXIDIZED_COPPER_LANTERN,
-            Material.CAMPFIRE,
-            Material.SOUL_CAMPFIRE,
-            Material.JACK_O_LANTERN
-    ));
+    public static final List<String> OPTIONAL_UTILITY_MATERIAL_NAMES = List.of(
+            "COPPER_TORCH",
+            "COPPER_WALL_TORCH",
+            "COPPER_LANTERN",
+            "EXPOSED_COPPER_LANTERN",
+            "WEATHERED_COPPER_LANTERN",
+            "OXIDIZED_COPPER_LANTERN",
+            "WAXED_COPPER_LANTERN",
+            "WAXED_EXPOSED_COPPER_LANTERN",
+            "WAXED_WEATHERED_COPPER_LANTERN",
+            "WAXED_OXIDIZED_COPPER_LANTERN"
+    );
+
+    /**
+     * Special utility blocks breakable by ALL zombie variants at ANY Y within radius 3
+     * (torches, lanterns, campfires, jack-o-lanterns, plus any resolved optional variants).
+     */
+    public static final Set<Material> SPECIAL_UTILITY_BLOCKS = buildSpecialUtilityBlocks();
+
+    private static Set<Material> buildSpecialUtilityBlocks() {
+        EnumSet<Material> blocks = EnumSet.of(
+                Material.TORCH,
+                Material.WALL_TORCH,
+                Material.SOUL_TORCH,
+                Material.SOUL_WALL_TORCH,
+                Material.REDSTONE_TORCH,
+                Material.REDSTONE_WALL_TORCH,
+                Material.LANTERN,
+                Material.SOUL_LANTERN,
+                Material.SEA_LANTERN,
+                Material.CAMPFIRE,
+                Material.SOUL_CAMPFIRE,
+                Material.JACK_O_LANTERN
+        );
+        blocks.addAll(resolveOptionalMaterials(OPTIONAL_UTILITY_MATERIAL_NAMES));
+        return Collections.unmodifiableSet(blocks);
+    }
+
+    /**
+     * Resolves material names safely via {@link Material#matchMaterial(String)}, ignoring
+     * null, blank, unknown, or legacy names so version-specific constants never crash startup.
+     */
+    public static Set<Material> resolveOptionalMaterials(Iterable<String> materialNames) {
+        EnumSet<Material> resolved = EnumSet.noneOf(Material.class);
+        if (materialNames == null) {
+            return Collections.unmodifiableSet(resolved);
+        }
+        for (String name : materialNames) {
+            if (name == null || name.isBlank()) {
+                continue;
+            }
+            Material material = Material.matchMaterial(name.trim());
+            if (material != null && !material.isLegacy()) {
+                resolved.add(material);
+            }
+        }
+        return Collections.unmodifiableSet(resolved);
+    }
 
     private final PluginConfig config;
 

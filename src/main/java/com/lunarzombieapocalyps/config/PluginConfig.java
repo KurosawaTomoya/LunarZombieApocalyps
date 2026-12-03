@@ -342,7 +342,7 @@ public final class PluginConfig {
                 || name.equals("ARROW")) {
             return false;
         }
-        // In Paper 26.3, Material#isBlock() / #isSolid() delegate to BlockType via RegistryAccess,
+        // In modern Paper (1.21.11+), Material#isBlock() / #isSolid() delegate to BlockType via RegistryAccess,
         // which is only bootstrapped when a live Paper server is running.
         if (Bukkit.getServer() != null) {
             return material.isBlock() && material.isSolid();

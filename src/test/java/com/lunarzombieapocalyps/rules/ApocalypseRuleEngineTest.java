@@ -131,11 +131,14 @@ class ApocalypseRuleEngineTest {
     @EnumSource(ZombieVariant.class)
     @DisplayName("All zombie variants can break torches, lanterns, campfires, jack-o-lanterns at ANY height within radius 3")
     void specialUtilityBlocksAnyHeightAllVariants(ZombieVariant variant) {
-        for (Material utility : Set.of(
-                Material.TORCH, Material.WALL_TORCH, Material.SOUL_TORCH, Material.REDSTONE_TORCH, Material.COPPER_TORCH,
-                Material.LANTERN, Material.SOUL_LANTERN, Material.SEA_LANTERN, Material.COPPER_LANTERN,
+        java.util.Set<Material> utilities = java.util.EnumSet.of(
+                Material.TORCH, Material.WALL_TORCH, Material.SOUL_TORCH, Material.REDSTONE_TORCH,
+                Material.LANTERN, Material.SOUL_LANTERN, Material.SEA_LANTERN,
                 Material.CAMPFIRE, Material.SOUL_CAMPFIRE, Material.JACK_O_LANTERN
-        )) {
+        );
+        utilities.addAll(ApocalypseRuleEngine.resolveOptionalMaterials(ApocalypseRuleEngine.OPTIONAL_UTILITY_MATERIAL_NAMES));
+
+        for (Material utility : utilities) {
             RuleDecision adult = engine.canBreakBlock(variant, false, utility, 120, 2.9, false, false);
             assertTrue(adult.allowed(), () -> variant + " adult should break " + utility + " at Y=120");
             assertEquals(RuleDecision.Reason.ALLOWED_SPECIAL_UTILITY_BREAK, adult.reason());
@@ -143,6 +146,27 @@ class ApocalypseRuleEngineTest {
             RuleDecision baby = engine.canBreakBlock(variant, true, utility, 120, 2.9, false, false);
             assertTrue(baby.allowed(), () -> variant + " baby should break " + utility + " at Y=120");
         }
+    }
+
+    @Test
+    @DisplayName("Version-safe optional material resolution ignores unknown/blank/legacy names and includes available Copper Age utilities")
+    void optionalUtilityMaterialsResolveSafelyWithoutStartupFailure() {
+        assertTrue(ApocalypseRuleEngine.resolveOptionalMaterials(null).isEmpty());
+
+        java.util.List<String> mixed = java.util.Arrays.asList(
+                null, "", "   ", "TORCH", "NON_EXISTENT_FUTURE_MATERIAL_9999", "LEGACY_TORCH"
+        );
+        Set<Material> resolved = ApocalypseRuleEngine.resolveOptionalMaterials(mixed);
+        assertEquals(Set.of(Material.TORCH), resolved);
+
+        Set<Material> optionalResolved = ApocalypseRuleEngine.resolveOptionalMaterials(
+                ApocalypseRuleEngine.OPTIONAL_UTILITY_MATERIAL_NAMES
+        );
+        assertTrue(ApocalypseRuleEngine.SPECIAL_UTILITY_BLOCKS.containsAll(optionalResolved));
+        // Paper 1.21.11 includes Minecraft Copper Age (1.21.9+) copper torches and lanterns
+        assertEquals(ApocalypseRuleEngine.OPTIONAL_UTILITY_MATERIAL_NAMES.size(), optionalResolved.size(),
+                "Expected all 10 Copper Age utility materials to resolve on Paper 1.21.11 API");
+        assertEquals(22, ApocalypseRuleEngine.SPECIAL_UTILITY_BLOCKS.size());
     }
 
     @ParameterizedTest
