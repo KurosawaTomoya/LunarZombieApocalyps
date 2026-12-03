@@ -1,6 +1,10 @@
 # LunarZombieApocalyps
 
+**Tiếng Việt** | [English](README.en.md)
+
 Plugin tận thế zombie cho máy chủ Paper. Zombie có thể phát hiện người chơi sau tường, đào đường truy đuổi và phá nguồn sáng. Zombie dân làng còn có thể đặt block để bắc cầu hoặc leo lên cao.
+
+**[Tải xuống trên Modrinth](https://modrinth.com/plugin/lunarzombieapocalyps)**
 
 > Plugin có thể phá công trình và thay đổi thế giới. Hãy sao lưu world và thử trên server phụ trước khi sử dụng.
 
@@ -9,8 +13,6 @@ Plugin tận thế zombie cho máy chủ Paper. Zombie có thể phát hiện ng
 - Dải phiên bản mục tiêu: **Paper 1.21.11–26.3**.
 - Java: **21** cho Paper 1.21.11; **25** cho Paper 26.1 trở lên.
 - Không hỗ trợ Folia.
-
-Bản hiện tại đã kiểm tra khởi động và lệnh quản trị trên Paper 1.21.11. Gameplay và khả năng tương thích trên toàn bộ dải phiên bản chưa được kiểm chứng đầy đủ.
 
 ## Tính năng
 
@@ -29,7 +31,7 @@ Tất cả các loại trên có thể phá đuốc, đèn lồng, đèn biển,
 
 ## Cài đặt
 
-1. Chuẩn bị file `LunarZombieApocalyps-1.0.0.jar` và sao lưu world.
+1. Tải file JAR từ [Modrinth](https://modrinth.com/plugin/lunarzombieapocalyps) và sao lưu world.
 2. Tắt server, chép file JAR vào thư mục `plugins/`.
 3. Khởi động server để tạo file `plugins/LunarZombieApocalyps/config.yml`.
 4. Chỉnh cấu hình theo nhu cầu rồi chạy `/lza reload`.
