@@ -52,6 +52,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * Bounded main-thread controller executing pursuit, digging, villager block placement,
@@ -69,6 +70,17 @@ public final class ZombieApocalypseController implements Listener {
     private BukkitTask task;
     private long tickCounter;
     private int roundRobinCursor;
+    private static final int MAX_PATH_REQUESTS_PER_CYCLE = 8;
+    private int pathRequestsRemaining;
+    private CompletableFuture<Map<UUID, UUID>> pendingTargets;
+    private long pendingTargetsTick;
+    private final Map<UUID, PursuitState> pursuitStates = new HashMap<>();
+
+    private static final class PursuitState {
+        UUID selectedPlayer;
+        long nextScanTick;
+        final PursuitPathGate pathGate = new PursuitPathGate();
+    }
 
     public ZombieApocalypseController(Plugin plugin, PluginConfig config) {
         this.plugin = plugin;
@@ -101,6 +113,11 @@ public final class ZombieApocalypseController implements Listener {
         HandlerList.unregisterAll(this);
         clearAllBlockCrackOverlays();
         states.clear();
+        pursuitStates.clear();
+        if (pendingTargets != null) {
+            pendingTargets.cancel(false);
+            pendingTargets = null;
+        }
         roundRobinCursor = 0;
     }
 
@@ -115,6 +132,7 @@ public final class ZombieApocalypseController implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onEntityDeath(EntityDeathEvent event) {
         UUID id = event.getEntity().getUniqueId();
+        pursuitStates.remove(id);
         ZombieRuntimeState removed = states.remove(id);
         if (removed != null) {
             clearCrackOverlay(removed);
@@ -126,6 +144,21 @@ public final class ZombieApocalypseController implements Listener {
             return;
         }
         tickCounter += config.getTickInterval();
+        pathRequestsRemaining = MAX_PATH_REQUESTS_PER_CYCLE;
+        if (pendingTargets != null && pendingTargets.isDone()) {
+            if (!pendingTargets.isCompletedExceptionally() && tickCounter - pendingTargetsTick <= Math.max(20, config.getTickInterval())) {
+                pendingTargets.join().forEach((id, playerId) -> {
+                    PursuitState pursuit = pursuitStates.get(id);
+                    if (pursuit != null) {
+                        pursuit.selectedPlayer = playerId;
+                    }
+                });
+            }
+            pendingTargets = null;
+        }
+        Map<UUID, List<PursuitSelector.Point>> playerSnapshots = new HashMap<>();
+        Map<UUID, Player> eligiblePlayers = new HashMap<>();
+        List<PursuitSelector.Point> targetQueries = new ArrayList<>();
 
         List<Zombie> candidates = new ArrayList<>();
         for (World world : Bukkit.getWorlds()) {
@@ -135,6 +168,18 @@ public final class ZombieApocalypseController implements Listener {
             if (world.getPlayers().isEmpty()) {
                 continue;
             }
+            List<PursuitSelector.Point> players = new ArrayList<>();
+            for (Player player : world.getPlayers()) {
+                if (player.isOnline() && player.isValid() && !player.isDead()
+                        && config.getTargetGameModes().contains(player.getGameMode())
+                        && !player.hasPermission(BYPASS_PERMISSION)) {
+                    Location location = player.getLocation();
+                    players.add(new PursuitSelector.Point(player.getUniqueId(), world.getUID(),
+                            location.getX(), location.getY(), location.getZ()));
+                    eligiblePlayers.put(player.getUniqueId(), player);
+                }
+            }
+            playerSnapshots.put(world.getUID(), List.copyOf(players));
             candidates.addAll(world.getEntitiesByClass(Zombie.class));
         }
 
@@ -171,7 +216,13 @@ public final class ZombieApocalypseController implements Listener {
             state.touch(tickCounter);
 
             boolean isBaby = !zombie.isAdult();
-            Player target = acquireAndTrackPlayer(zombie, variant, isBaby);
+            PursuitState pursuit = pursuitStates.computeIfAbsent(zombie.getUniqueId(), id -> new PursuitState());
+            if (pendingTargets == null && tickCounter >= pursuit.nextScanTick) {
+                targetQueries.add(new PursuitSelector.Point(zombie.getUniqueId(), world.getUID(),
+                        zLoc.getX(), zLoc.getY(), zLoc.getZ()));
+                pursuit.nextScanTick = tickCounter + 20;
+            }
+            Player target = acquireAndTrackPlayer(zombie, pursuit, eligiblePlayers);
 
             if (!isMobGriefingAllowed(world)) {
                 continue;
@@ -210,86 +261,99 @@ public final class ZombieApocalypseController implements Listener {
                 }
             }
 
-            // 4. Only ZOMBIE_VILLAGER can place blocks to bridge/pillar toward the player at any height.
-            if (variant.canPlaceAndBreakAnyHeight() && state.canPlace(tickCounter)) {
-                if (tryVillagerPlaceBlock(zombie, variant, isBaby, target, state)) {
+            // 4. Bridge/pillar toward the player; placement rules enforce variant-specific Y limits.
+            if ((variant.canPlaceAndBreakAnyHeight() || config.isStandardPlaceEnabled()) && state.canPlace(tickCounter)) {
+                if (tryPlaceBlock(zombie, variant, isBaby, target, state)) {
                     blockOpsUsed++;
                 }
             }
         }
 
-        roundRobinCursor = (startIdx + budgetZombies) % total;
+        if (!targetQueries.isEmpty()) {
+            List<PursuitSelector.Point> queries = List.copyOf(targetQueries);
+            Map<UUID, List<PursuitSelector.Point>> snapshots = Map.copyOf(playerSnapshots);
+            double horizontalRange = config.getPursuitRange();
+            double verticalRange = config.getPursuitVerticalRange();
+            CompletableFuture<Map<UUID, UUID>> result = new CompletableFuture<>();
+            pendingTargets = result;
+            pendingTargetsTick = tickCounter;
+            Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+                if (result.isCancelled()) {
+                    return;
+                }
+                try {
+                    result.complete(PursuitSelector.select(queries, snapshots, horizontalRange, verticalRange));
+                } catch (RuntimeException exception) {
+                    plugin.getLogger().warning("Async pursuit selection failed: " + exception);
+                    result.completeExceptionally(exception);
+                }
+            });
+        }
+        roundRobinCursor = (startIdx + (budgetZombies == total
+                ? Math.min(MAX_PATH_REQUESTS_PER_CYCLE, total - 1) : budgetZombies)) % total;
         pruneStaleStates();
     }
 
-    private Player acquireAndTrackPlayer(Zombie zombie, ZombieVariant variant, boolean isBaby) {
-        World world = zombie.getWorld();
-        Location zLoc = zombie.getLocation();
-
+    private Player acquireAndTrackPlayer(Zombie zombie, PursuitState pursuit, Map<UUID, Player> players) {
+        Location origin = zombie.getLocation();
         AttributeInstance followAttr = zombie.getAttribute(Attribute.FOLLOW_RANGE);
-        if (followAttr != null && followAttr.getBaseValue() < config.getPursuitRange()) {
-            followAttr.setBaseValue(config.getPursuitRange());
+        double followRange = Math.hypot(config.getPursuitRange(), config.getPursuitVerticalRange());
+        if (followAttr != null && followAttr.getBaseValue() != followRange) {
+            followAttr.setBaseValue(followRange);
         }
-
-        Player bestPlayer = null;
-        double bestDistSq = Double.MAX_VALUE;
-
-        for (Player player : world.getPlayers()) {
-            if (!player.isOnline()) {
-                continue;
-            }
-            Location pLoc = player.getLocation();
-            double distSq = zLoc.distanceSquared(pLoc);
-            if (distSq >= bestDistSq) {
-                continue;
-            }
-            double dist = Math.sqrt(distSq);
-            RuleDecision decision = ruleEngine.canTargetPlayer(
-                    variant,
-                    isBaby,
-                    dist,
-                    false,
-                    player.getGameMode(),
-                    !player.isDead() && player.isValid(),
-                    player.hasPermission(BYPASS_PERMISSION)
-            );
-            if (decision.allowed()) {
-                bestDistSq = distSq;
-                bestPlayer = player;
-            }
+        Player target = players.get(pursuit.selectedPlayer);
+        if (!isValidPursuitTarget(target, origin)) {
+            target = zombie.getTarget() instanceof Player current ? players.get(current.getUniqueId()) : null;
         }
-
-        if (bestPlayer == null) {
+        if (!isValidPursuitTarget(target, origin)) {
+            pursuit.selectedPlayer = null;
+            if (zombie.getTarget() instanceof Player) {
+                zombie.setTarget(null);
+                zombie.getPathfinder().stopPathfinding();
+            }
             return null;
         }
-
-        LivingEntity currentTarget = zombie.getTarget();
-        if (currentTarget == null || !currentTarget.getUniqueId().equals(bestPlayer.getUniqueId())) {
-            EntityTargetLivingEntityEvent targetEvent = new EntityTargetLivingEntityEvent(
-                    zombie,
-                    bestPlayer,
-                    EntityTargetEvent.TargetReason.CLOSEST_PLAYER
-            );
-            Bukkit.getPluginManager().callEvent(targetEvent);
-            if (targetEvent.isCancelled()) {
+        LivingEntity current = zombie.getTarget();
+        if (current == null || !current.getUniqueId().equals(target.getUniqueId())) {
+            EntityTargetLivingEntityEvent event = new EntityTargetLivingEntityEvent(
+                    zombie, target, EntityTargetEvent.TargetReason.CLOSEST_PLAYER);
+            Bukkit.getPluginManager().callEvent(event);
+            if (event.isCancelled() || !(event.getTarget() instanceof Player resolved)
+                    || !players.containsKey(resolved.getUniqueId()) || !isValidPursuitTarget(resolved, origin)) {
                 return null;
             }
-            LivingEntity finalTarget = targetEvent.getTarget();
-            if (finalTarget instanceof Player resolvedPlayer) {
-                zombie.setTarget(resolvedPlayer);
-                bestPlayer = resolvedPlayer;
-            } else {
+            zombie.setTarget(resolved);
+            if (!(zombie.getTarget() instanceof Player actual)
+                    || !players.containsKey(actual.getUniqueId()) || !isValidPursuitTarget(actual, origin)) {
                 return null;
             }
+            target = actual;
         }
-
-        // Drive pathfinding toward player even without line of sight (bounded to loaded chunks).
-        if (!zombie.getPathfinder().hasPath() || bestDistSq > 4.0) {
-            zombie.getPathfinder().moveTo(bestPlayer, config.getMoveSpeed());
+        Location destination = target.getLocation();
+        if (pathRequestsRemaining > 0 && pursuit.pathGate.shouldRequest(
+                tickCounter, target.getUniqueId(), destination.getX(), destination.getY(), destination.getZ(),
+                zombie.getPathfinder().hasPath())) {
+            pathRequestsRemaining--;
+            boolean success = zombie.getPathfinder().moveTo(target, config.getMoveSpeed());
+            pursuit.pathGate.record(tickCounter, target.getUniqueId(),
+                    destination.getX(), destination.getY(), destination.getZ(), success);
         }
-        return bestPlayer;
+        return target;
     }
 
+    private boolean isValidPursuitTarget(Player player, Location origin) {
+        if (player == null || !player.isOnline() || !player.isValid() || player.isDead()
+                || player.getWorld() != origin.getWorld()
+                || !config.getTargetGameModes().contains(player.getGameMode())) {
+            return false;
+        }
+        Location destination = player.getLocation();
+        double dx = destination.getX() - origin.getX();
+        double dz = destination.getZ() - origin.getZ();
+        double range = config.getPursuitRange() + 1.0e-9;
+        return dx * dx + dz * dz <= range * range
+                && Math.abs(destination.getY() - origin.getY()) <= config.getPursuitVerticalRange() + 1.0e-9;
+    }
     private boolean tryBreakNearbyVehicle(
             Zombie zombie,
             ZombieVariant variant,
@@ -569,7 +633,7 @@ public final class ZombieApocalypseController implements Listener {
         return candidates;
     }
 
-    private boolean tryVillagerPlaceBlock(
+    private boolean tryPlaceBlock(
             Zombie zombie,
             ZombieVariant variant,
             boolean isBaby,
@@ -586,10 +650,14 @@ public final class ZombieApocalypseController implements Listener {
         double dx = tLoc.getX() - zLoc.getX();
         double dy = tLoc.getY() - zLoc.getY();
         double dz = tLoc.getZ() - zLoc.getZ();
-        Material placeMaterial = config.getVillagerPlaceMaterial();
+        boolean villager = variant.canPlaceAndBreakAnyHeight();
+        Material placeMaterial = variant.isNetherrackOnlyDigger() ? Material.NETHERRACK
+                : (villager ? config.getVillagerPlaceMaterial() : config.getStandardPlaceMaterial());
+        boolean allowPillaring = villager ? config.isVillagerAllowPillaring() : config.isStandardAllowPillaring();
+        boolean allowBridging = villager ? config.isVillagerAllowBridging() : config.isStandardAllowBridging();
 
         // Option A: Pillar upward if target is higher and overhead is clear.
-        if (config.isVillagerAllowPillaring() && dy > 1.35) {
+        if (allowPillaring && dy > 1.35) {
             int clearanceY = zy + (isBaby ? 1 : 2);
             if (isChunkLoadedForBlock(world, zx, zz)
                     && zy >= world.getMinHeight()
@@ -611,7 +679,7 @@ public final class ZombieApocalypseController implements Listener {
                                 feetBlock.isLiquid()
                         );
                         if (decision.allowed() && placeBlockWithEvent(zombie, feetBlock, placeMaterial)) {
-                            // Safely lift the zombie villager onto the newly placed block.
+                            // Safely lift the zombie onto the newly placed block.
                             Location lifted = zLoc.clone().add(0.0, 1.05, 0.0);
                             zombie.teleport(lifted);
                             zombie.setVelocity(new Vector(0.0, 0.15, 0.0));
@@ -624,7 +692,7 @@ public final class ZombieApocalypseController implements Listener {
         }
 
         // Option B: Bridge across air gap toward target.
-        if (config.isVillagerAllowBridging() && (Math.abs(dx) > 0.75 || Math.abs(dz) > 0.75)) {
+        if (allowBridging && (Math.abs(dx) > 0.75 || Math.abs(dz) > 0.75)) {
             int stepX = Math.abs(dx) >= Math.abs(dz) ? (dx > 0 ? 1 : -1) : 0;
             int stepZ = Math.abs(dz) > Math.abs(dx) ? (dz > 0 ? 1 : -1) : 0;
             int bx = zx + stepX;
@@ -808,6 +876,7 @@ public final class ZombieApocalypseController implements Listener {
             ZombieRuntimeState state = it.next().getValue();
             if (state.getLastSeenTick() < staleCutoff) {
                 clearCrackOverlay(state);
+                pursuitStates.remove(state.getZombieId());
                 it.remove();
             }
         }

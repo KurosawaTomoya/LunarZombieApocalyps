@@ -53,7 +53,8 @@ public final class LunarZombieCommand implements CommandExecutor, TabCompleter {
             PluginConfig cfg = plugin.getPluginConfig();
             sender.sendMessage(Component.text("[LunarZombieApocalyps] Status:", NamedTextColor.GOLD));
             sender.sendMessage(Component.text("  enabled=" + cfg.isEnabled()
-                    + ", pursuitRange=" + cfg.getPursuitRange()
+                    + ", pursuitHorizontalRange=" + cfg.getPursuitRange()
+                    + ", pursuitVerticalRange=" + cfg.getPursuitVerticalRange()
                     + ", interactionRadius=" + cfg.getInteractionRadius()
                     + ", standardDigMaxY=" + cfg.getStandardDigMaxY(), NamedTextColor.GRAY));
             sender.sendMessage(Component.text("  protectedBlocks=" + cfg.getProtectedBlocks().size()

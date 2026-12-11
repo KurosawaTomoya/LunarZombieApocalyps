@@ -2,6 +2,7 @@ package com.lunarzombieapocalyps;
 
 import com.lunarzombieapocalyps.command.LunarZombieCommand;
 import com.lunarzombieapocalyps.config.PluginConfig;
+import com.lunarzombieapocalyps.config.ConfigUpdater;
 import com.lunarzombieapocalyps.runtime.ZombieApocalypseController;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -17,6 +18,8 @@ public final class LunarZombieApocalypsPlugin extends JavaPlugin {
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        ConfigUpdater.update(this);
+        reloadConfig();
         this.pluginConfig = PluginConfig.fromConfiguration(getConfig(), getLogger());
         this.controller = new ZombieApocalypseController(this, pluginConfig);
         this.controller.start();
@@ -28,8 +31,9 @@ public final class LunarZombieApocalypsPlugin extends JavaPlugin {
             command.setTabCompleter(executor);
         }
 
-        getLogger().info("LunarZombieApocalyps enabled (target Paper 1.21.11, server " + getServer().getMinecraftVersion() + "): pursuitRange="
+        getLogger().info("LunarZombieApocalyps enabled (target Paper 1.21.11, server " + getServer().getMinecraftVersion() + "): pursuitHorizontalRange="
                 + pluginConfig.getPursuitRange()
+                    + ", pursuitVerticalRange=" + pluginConfig.getPursuitVerticalRange()
                 + ", radius=" + pluginConfig.getInteractionRadius()
                 + ", standardDigMaxY=" + pluginConfig.getStandardDigMaxY()
                 + ", protectedBlocks=" + pluginConfig.getProtectedBlocks().size());
@@ -44,6 +48,7 @@ public final class LunarZombieApocalypsPlugin extends JavaPlugin {
     }
 
     public void reloadPluginConfig() {
+        ConfigUpdater.update(this);
         reloadConfig();
         this.pluginConfig = PluginConfig.fromConfiguration(getConfig(), getLogger());
         if (controller != null) {

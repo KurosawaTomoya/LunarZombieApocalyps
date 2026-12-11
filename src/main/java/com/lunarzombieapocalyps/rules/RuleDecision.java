@@ -7,6 +7,8 @@ public record RuleDecision(boolean allowed, Reason reason) {
 
     public enum Reason {
         ALLOWED_STANDARD_DIG,
+        ALLOWED_STANDARD_PLACE,
+        DENIED_ABOVE_STANDARD_PLACE_Y,
         ALLOWED_PIGLIN_NETHERRACK,
         ALLOWED_VILLAGER_ANY_HEIGHT_BREAK,
         ALLOWED_VILLAGER_ANY_HEIGHT_PLACE,

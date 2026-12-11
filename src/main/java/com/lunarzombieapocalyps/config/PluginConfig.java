@@ -43,11 +43,17 @@ public final class PluginConfig {
     private final boolean respectMobGriefingGameRule;
 
     private final double pursuitRange;
+    private final double pursuitVerticalRange;
     private final Set<GameMode> targetGameModes;
     private final double moveSpeed;
 
     private final double interactionRadius;
     private final int standardDigMaxY;
+    private final boolean standardPlaceEnabled;
+    private final int standardPlaceMaxY;
+    private final Material standardPlaceMaterial;
+    private final boolean standardAllowBridging;
+    private final boolean standardAllowPillaring;
     private final boolean progressiveDigging;
     private final int minDigSteps;
     private final int maxDigSteps;
@@ -78,10 +84,16 @@ public final class PluginConfig {
             Set<String> allowedWorlds,
             boolean respectMobGriefingGameRule,
             double pursuitRange,
+            double pursuitVerticalRange,
             Set<GameMode> targetGameModes,
             double moveSpeed,
             double interactionRadius,
             int standardDigMaxY,
+            boolean standardPlaceEnabled,
+            int standardPlaceMaxY,
+            Material standardPlaceMaterial,
+            boolean standardAllowBridging,
+            boolean standardAllowPillaring,
             boolean progressiveDigging,
             int minDigSteps,
             int maxDigSteps,
@@ -108,12 +120,19 @@ public final class PluginConfig {
         this.allowedWorlds = Collections.unmodifiableSet(new HashSet<>(allowedWorlds));
         this.respectMobGriefingGameRule = respectMobGriefingGameRule;
         this.pursuitRange = clampDouble(pursuitRange, 4.0, 256.0);
+        this.pursuitVerticalRange = clampDouble(pursuitVerticalRange, 0.0, 256.0);
         this.targetGameModes = targetGameModes.isEmpty()
                 ? Collections.unmodifiableSet(EnumSet.of(GameMode.SURVIVAL, GameMode.ADVENTURE))
                 : Collections.unmodifiableSet(EnumSet.copyOf(targetGameModes));
         this.moveSpeed = clampDouble(moveSpeed, 0.5, 2.5);
         this.interactionRadius = clampDouble(interactionRadius, 1.0, 8.0);
         this.standardDigMaxY = standardDigMaxY;
+        this.standardPlaceEnabled = standardPlaceEnabled;
+        this.standardPlaceMaxY = standardPlaceMaxY;
+        this.standardPlaceMaterial = isValidPlaceMaterial(standardPlaceMaterial)
+                ? standardPlaceMaterial : Material.COBBLESTONE;
+        this.standardAllowBridging = standardAllowBridging;
+        this.standardAllowPillaring = standardAllowPillaring;
         this.progressiveDigging = progressiveDigging;
         this.minDigSteps = Math.max(1, minDigSteps);
         this.maxDigSteps = Math.max(this.minDigSteps, Math.min(100, maxDigSteps));
@@ -151,10 +170,12 @@ public final class PluginConfig {
                 Set.of(),
                 true,
                 64.0,
+                64.0,
                 EnumSet.of(GameMode.SURVIVAL, GameMode.ADVENTURE),
                 1.05,
                 3.0,
                 60,
+                true, 60, Material.COBBLESTONE, true, true,
                 true,
                 1,
                 12,
@@ -189,7 +210,9 @@ public final class PluginConfig {
         }
         boolean respectMobGriefing = cfg.getBoolean("respect-mob-griefing-gamerule", true);
 
-        double pursuitRange = cfg.getDouble("pursuit.range", 64.0);
+        double legacyRange = cfg.getDouble("pursuit.range", 64.0);
+        double pursuitRange = cfg.getDouble("pursuit.horizontal-range", legacyRange);
+        double pursuitVerticalRange = cfg.getDouble("pursuit.vertical-range", legacyRange);
         EnumSet<GameMode> gameModes = EnumSet.noneOf(GameMode.class);
         List<String> rawModes = cfg.getStringList("pursuit.target-game-modes");
         for (String raw : rawModes) {
@@ -266,10 +289,17 @@ public final class PluginConfig {
                 allowedWorlds,
                 respectMobGriefing,
                 pursuitRange,
+                pursuitVerticalRange,
                 gameModes,
                 moveSpeed,
                 radius,
                 standardDigMaxY,
+                cfg.getBoolean("interaction.standard-place-enabled", true),
+                cfg.getInt("interaction.standard-place-max-y", 60),
+                parseMaterial(cfg.getString("interaction.standard-place-material", "COBBLESTONE"),
+                        Material.COBBLESTONE, logger, "interaction.standard-place-material"),
+                cfg.getBoolean("interaction.standard-allow-bridging", true),
+                cfg.getBoolean("interaction.standard-allow-pillaring", true),
                 progressiveDigging,
                 minDigSteps,
                 maxDigSteps,
@@ -358,9 +388,15 @@ public final class PluginConfig {
     public Set<String> getAllowedWorlds() { return allowedWorlds; }
     public boolean isRespectMobGriefingGameRule() { return respectMobGriefingGameRule; }
     public double getPursuitRange() { return pursuitRange; }
+    public double getPursuitVerticalRange() { return pursuitVerticalRange; }
     public Set<GameMode> getTargetGameModes() { return targetGameModes; }
     public double getMoveSpeed() { return moveSpeed; }
     public double getInteractionRadius() { return interactionRadius; }
+    public boolean isStandardPlaceEnabled() { return standardPlaceEnabled; }
+    public int getStandardPlaceMaxY() { return standardPlaceMaxY; }
+    public Material getStandardPlaceMaterial() { return standardPlaceMaterial; }
+    public boolean isStandardAllowBridging() { return standardAllowBridging; }
+    public boolean isStandardAllowPillaring() { return standardAllowPillaring; }
     public int getStandardDigMaxY() { return standardDigMaxY; }
     public boolean isProgressiveDigging() { return progressiveDigging; }
     public int getMinDigSteps() { return minDigSteps; }

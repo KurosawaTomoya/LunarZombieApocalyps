@@ -9,8 +9,11 @@ allowed-worlds: []
 respect-mob-griefing-gamerule: true
 
 pursuit:
-  # Maximum distance in blocks to acquire and track players without line of sight.
-  range: 64.0
+  # Horizontal radius in blocks (X/Z), from 4 to 256. No line of sight required.
+  horizontal-range: 64.0
+  # Maximum height difference in blocks (above or below), from 0 to 256.
+  vertical-range: 64.0
+  # Legacy pursuit.range is used as fallback when either key is absent.
   # Targetable player game modes (defaults to SURVIVAL and ADVENTURE; CREATIVE/SPECTATOR excluded).
   target-game-modes:
     - SURVIVAL
@@ -23,6 +26,14 @@ interaction:
   radius: 3.0
   # Maximum Y level (inclusive) for standard digging by ZOMBIE, HUSK, DROWNED (and their baby forms).
   standard-dig-max-y: 60
+  # All non-villager zombie variants (including babies and zombified piglins).
+  standard-place-enabled: true
+  # Maximum Y of the placed block (inclusive); zombie villagers keep their own rules.
+  standard-place-max-y: 60
+  # Zombified piglins always place NETHERRACK regardless of this material.
+  standard-place-material: COBBLESTONE
+  standard-allow-bridging: true
+  standard-allow-pillaring: true
   # Progressive block breaking based on block hardness (sends block crack animation to nearby players).
   progressive-digging: true
   # Base dig hits required for hardness ~1.5 blocks; scaled by hardness and clamped.

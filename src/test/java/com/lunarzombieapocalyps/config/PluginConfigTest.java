@@ -16,6 +16,58 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PluginConfigTest {
+    @Test
+    void nonVillagerPlacementObeysConfiguredCeilingAndToggle() {
+        YamlConfiguration yaml = new YamlConfiguration();
+        for (int ceiling : new int[]{60, 35, -10}) {
+            yaml.set("interaction.standard-place-max-y", ceiling);
+            var engine = new com.lunarzombieapocalyps.rules.ApocalypseRuleEngine(
+                    PluginConfig.fromConfiguration(yaml, null));
+            for (var variant : com.lunarzombieapocalyps.rules.ZombieVariant.values()) {
+                Material place = variant.isNetherrackOnlyDigger() ? Material.NETHERRACK : Material.COBBLESTONE;
+                for (boolean baby : new boolean[]{false, true}) {
+                    assertTrue(engine.canPlaceBlock(variant, baby, Material.AIR, place,
+                            ceiling, 3.0, false).allowed());
+                    assertEquals(variant == com.lunarzombieapocalyps.rules.ZombieVariant.ZOMBIE_VILLAGER,
+                            engine.canPlaceBlock(variant, baby, Material.AIR, place,
+                                    ceiling + 1, 3.0, false).allowed());
+                    org.junit.jupiter.api.Assertions.assertFalse(engine.canPlaceBlock(variant, baby,
+                            Material.WATER, Material.COBBLESTONE, ceiling, 2.0, true).allowed());
+                }
+            }
+        }
+        yaml.set("interaction.standard-place-enabled", false);
+        var config = PluginConfig.fromConfiguration(yaml, null);
+        var engine = new com.lunarzombieapocalyps.rules.ApocalypseRuleEngine(config);
+        for (var variant : com.lunarzombieapocalyps.rules.ZombieVariant.values()) {
+            assertEquals(variant == com.lunarzombieapocalyps.rules.ZombieVariant.ZOMBIE_VILLAGER,
+                    engine.canPlaceBlock(variant, false, Material.AIR, Material.COBBLESTONE,
+                            -20, 2.0, false).allowed());
+        }
+        yaml.set("interaction.standard-place-material", "BEDROCK");
+        assertEquals(Material.COBBLESTONE, PluginConfig.fromConfiguration(yaml, null).getStandardPlaceMaterial());
+    }
+
+    @Test
+    void pursuitAxesAreIndependentAndLegacyRangeIsFallback() {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.set("pursuit.range", 100.0);
+        PluginConfig legacy = PluginConfig.fromConfiguration(yaml, null);
+        assertEquals(100.0, legacy.getPursuitRange());
+        assertEquals(100.0, legacy.getPursuitVerticalRange());
+        yaml.set("pursuit.horizontal-range", 120.0);
+        yaml.set("pursuit.vertical-range", 20.0);
+        PluginConfig config = PluginConfig.fromConfiguration(yaml, null);
+        var engine = new com.lunarzombieapocalyps.rules.ApocalypseRuleEngine(config);
+        assertTrue(engine.canTargetPlayer(com.lunarzombieapocalyps.rules.ZombieVariant.ZOMBIE,
+                false, 120.0, -20.0, false, GameMode.SURVIVAL, true, false).allowed());
+        org.junit.jupiter.api.Assertions.assertFalse(engine.isWithinPursuitRange(120.01, 0.0));
+        org.junit.jupiter.api.Assertions.assertFalse(engine.isWithinPursuitRange(0.0, 20.01));
+        yaml.set("pursuit.vertical-range", 0.0);
+        config = PluginConfig.fromConfiguration(yaml, null);
+        assertEquals(0.0, config.getPursuitVerticalRange());
+    }
+
 
     @Test
     @DisplayName("Bundled config.yml loads cleanly with expected Paper 1.21.11 defaults")

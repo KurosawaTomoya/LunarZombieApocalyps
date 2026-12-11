@@ -26,6 +26,22 @@ class ApocalypseRuleEngineTest {
     }
 
     @Test
+    void piglinPlacesOnlyNetherrackWithinConfiguredHeight() {
+        for (boolean baby : new boolean[]{false, true}) {
+            assertTrue(engine.canPlaceBlock(ZombieVariant.ZOMBIFIED_PIGLIN, baby,
+                    Material.AIR, Material.NETHERRACK, 60, 3.0, false).allowed());
+            assertFalse(engine.canPlaceBlock(ZombieVariant.ZOMBIFIED_PIGLIN, baby,
+                    Material.AIR, Material.NETHERRACK, 61, 3.0, false).allowed());
+            for (Material material : new Material[]{Material.COBBLESTONE, Material.STONE, Material.TORCH}) {
+                assertFalse(engine.canPlaceBlock(ZombieVariant.ZOMBIFIED_PIGLIN, baby,
+                        Material.AIR, material, 60, 2.0, false).allowed());
+                assertFalse(engine.canBreakBlock(ZombieVariant.ZOMBIFIED_PIGLIN, baby,
+                        material, 60, 2.0, false, false).allowed());
+            }
+        }
+    }
+
+    @Test
     @DisplayName("Standard diggers (ZOMBIE, HUSK, DROWNED) can dig at Y<=60 and are denied at Y=61")
     void standardDigBoundaryY60vsY61() {
         for (ZombieVariant variant : Set.of(ZombieVariant.ZOMBIE, ZombieVariant.HUSK, ZombieVariant.DROWNED)) {
@@ -49,13 +65,13 @@ class ApocalypseRuleEngineTest {
         for (ZombieVariant variant : Set.of(ZombieVariant.ZOMBIE, ZombieVariant.HUSK, ZombieVariant.DROWNED)) {
             assertTrue(engine.canBreakBlock(variant, true, Material.OAK_PLANKS, 60, 2.0, false, false).allowed());
             assertFalse(engine.canBreakBlock(variant, true, Material.OAK_PLANKS, 61, 2.0, false, false).allowed());
-            assertFalse(engine.canPlaceBlock(variant, true, Material.AIR, Material.COBBLESTONE, 50, 2.0, false).allowed());
+            assertTrue(engine.canPlaceBlock(variant, true, Material.AIR, Material.COBBLESTONE, 50, 2.0, false).allowed());
         }
 
-        // Baby ZOMBIFIED_PIGLIN -> netherrack only (plus utilities/vehicles)
+        // Baby ZOMBIFIED_PIGLIN -> netherrack blocks only
         assertTrue(engine.canBreakBlock(ZombieVariant.ZOMBIFIED_PIGLIN, true, Material.NETHERRACK, 90, 2.0, false, false).allowed());
         assertFalse(engine.canBreakBlock(ZombieVariant.ZOMBIFIED_PIGLIN, true, Material.STONE, 40, 2.0, false, false).allowed());
-        assertFalse(engine.canPlaceBlock(ZombieVariant.ZOMBIFIED_PIGLIN, true, Material.AIR, Material.COBBLESTONE, 40, 2.0, false).allowed());
+        assertTrue(engine.canPlaceBlock(ZombieVariant.ZOMBIFIED_PIGLIN, true, Material.AIR, Material.NETHERRACK, 40, 2.0, false).allowed());
 
         // Baby ZOMBIE_VILLAGER -> break & place at ANY height
         assertTrue(engine.canBreakBlock(ZombieVariant.ZOMBIE_VILLAGER, true, Material.STONE, 140, 2.0, false, false).allowed());
@@ -92,11 +108,11 @@ class ApocalypseRuleEngineTest {
             assertEquals(RuleDecision.Reason.ALLOWED_VILLAGER_ANY_HEIGHT_PLACE, placeDec.reason());
         }
 
-        // Ordinary zombie, husk, drowned, piglin must NEVER place blocks
+        // Non-villagers cannot place above the configured ceiling.
         for (ZombieVariant nonVillager : Set.of(ZombieVariant.ZOMBIE, ZombieVariant.HUSK, ZombieVariant.DROWNED, ZombieVariant.ZOMBIFIED_PIGLIN)) {
-            RuleDecision placeDec = engine.canPlaceBlock(nonVillager, false, Material.AIR, Material.COBBLESTONE, 40, 2.0, false);
+            RuleDecision placeDec = engine.canPlaceBlock(nonVillager, false, Material.AIR, Material.COBBLESTONE, 61, 2.0, false);
             assertFalse(placeDec.allowed());
-            assertEquals(RuleDecision.Reason.DENIED_VARIANT_CANNOT_PLACE, placeDec.reason());
+            assertEquals(RuleDecision.Reason.DENIED_ABOVE_STANDARD_PLACE_Y, placeDec.reason());
         }
     }
 
@@ -105,7 +121,7 @@ class ApocalypseRuleEngineTest {
     void radius3BoundaryEnforced() {
         // Exactly 3.0 -> allowed
         assertTrue(engine.canBreakBlock(ZombieVariant.ZOMBIE, false, Material.STONE, 50, 3.0, false, false).allowed());
-        assertTrue(engine.canBreakBlock(ZombieVariant.ZOMBIFIED_PIGLIN, false, Material.TORCH, 100, 3.0, false, false).allowed());
+        assertTrue(engine.canBreakBlock(ZombieVariant.ZOMBIE, false, Material.TORCH, 100, 3.0, false, false).allowed());
         assertTrue(engine.canPlaceBlock(ZombieVariant.ZOMBIE_VILLAGER, false, Material.AIR, Material.COBBLESTONE, 100, 3.0, false).allowed());
         assertTrue(engine.canBreakVehicle(ZombieVariant.ZOMBIE, false, true, false, false, 3.0).allowed());
 
@@ -114,7 +130,7 @@ class ApocalypseRuleEngineTest {
         assertFalse(digOut.allowed());
         assertEquals(RuleDecision.Reason.DENIED_OUT_OF_RADIUS, digOut.reason());
 
-        RuleDecision utilOut = engine.canBreakBlock(ZombieVariant.ZOMBIFIED_PIGLIN, false, Material.TORCH, 100, 3.01, false, false);
+        RuleDecision utilOut = engine.canBreakBlock(ZombieVariant.ZOMBIE, false, Material.TORCH, 100, 3.01, false, false);
         assertFalse(utilOut.allowed());
         assertEquals(RuleDecision.Reason.DENIED_OUT_OF_RADIUS, utilOut.reason());
 
@@ -129,7 +145,7 @@ class ApocalypseRuleEngineTest {
 
     @ParameterizedTest
     @EnumSource(ZombieVariant.class)
-    @DisplayName("All zombie variants can break torches, lanterns, campfires, jack-o-lanterns at ANY height within radius 3")
+    @DisplayName("Non-piglin variants can break utilities; piglins can only break netherrack")
     void specialUtilityBlocksAnyHeightAllVariants(ZombieVariant variant) {
         java.util.Set<Material> utilities = java.util.EnumSet.of(
                 Material.TORCH, Material.WALL_TORCH, Material.SOUL_TORCH, Material.REDSTONE_TORCH,
@@ -140,6 +156,12 @@ class ApocalypseRuleEngineTest {
 
         for (Material utility : utilities) {
             RuleDecision adult = engine.canBreakBlock(variant, false, utility, 120, 2.9, false, false);
+            if (variant.isNetherrackOnlyDigger()) {
+                assertFalse(adult.allowed());
+                assertEquals(RuleDecision.Reason.DENIED_PIGLIN_NON_NETHERRACK, adult.reason());
+                assertFalse(engine.canBreakBlock(variant, true, utility, 120, 2.9, false, false).allowed());
+                continue;
+            }
             assertTrue(adult.allowed(), () -> variant + " adult should break " + utility + " at Y=120");
             assertEquals(RuleDecision.Reason.ALLOWED_SPECIAL_UTILITY_BREAK, adult.reason());
 
@@ -196,8 +218,8 @@ class ApocalypseRuleEngineTest {
 
         // Command minecart ALWAYS protected even when protectInventoryVehicles is false
         PluginConfig permissiveVehicles = new PluginConfig(
-                true, Set.of(), true, 64.0, EnumSet.of(GameMode.SURVIVAL, GameMode.ADVENTURE),
-                1.05, 3.0, 60, true, 1, 12, true, Material.COBBLESTONE, true, true,
+                true, Set.of(), true, 64.0, 64.0, EnumSet.of(GameMode.SURVIVAL, GameMode.ADVENTURE),
+                1.05, 3.0, 60, true, 60, Material.COBBLESTONE, true, true, true, 1, 12, true, Material.COBBLESTONE, true, true,
                 20, 25, 15, 20, 5, 40, 16, 8, 600, true, false, false, true, PluginConfig.CORE_PROTECTED_BLOCKS
         );
         ApocalypseRuleEngine permissiveEngine = new ApocalypseRuleEngine(permissiveVehicles);

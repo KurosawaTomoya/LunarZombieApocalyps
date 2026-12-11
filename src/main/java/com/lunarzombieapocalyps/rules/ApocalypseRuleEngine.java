@@ -130,6 +130,12 @@ public final class ApocalypseRuleEngine {
                 && distanceBlocks <= config.getPursuitRange() + EPSILON;
     }
 
+    public boolean isWithinPursuitRange(double horizontalDistance, double verticalDistance) {
+        return isWithinPursuitRange(horizontalDistance)
+                && Double.isFinite(verticalDistance)
+                && Math.abs(verticalDistance) <= config.getPursuitVerticalRange() + EPSILON;
+    }
+
     /**
      * Evaluates whether a zombie can acquire/track a player without requiring line of sight.
      */
@@ -141,6 +147,14 @@ public final class ApocalypseRuleEngine {
             GameMode targetGameMode,
             boolean targetAlive,
             boolean hasBypassPermission
+    ) {
+        return canTargetPlayer(variant, isBaby, distanceBlocks, 0.0, hasLineOfSight,
+                targetGameMode, targetAlive, hasBypassPermission);
+    }
+
+    public RuleDecision canTargetPlayer(
+            ZombieVariant variant, boolean isBaby, double horizontalDistance, double verticalDistance,
+            boolean hasLineOfSight, GameMode targetGameMode, boolean targetAlive, boolean hasBypassPermission
     ) {
         if (variant == null) {
             return RuleDecision.deny(RuleDecision.Reason.DENIED_UNSUPPORTED_VARIANT);
@@ -154,7 +168,7 @@ public final class ApocalypseRuleEngine {
         if (targetGameMode == null || !config.getTargetGameModes().contains(targetGameMode)) {
             return RuleDecision.deny(RuleDecision.Reason.DENIED_INVALID_GAME_MODE);
         }
-        if (!isWithinPursuitRange(distanceBlocks)) {
+        if (!isWithinPursuitRange(horizontalDistance, verticalDistance)) {
             return RuleDecision.deny(RuleDecision.Reason.DENIED_OUT_OF_PURSUIT_RANGE);
         }
         // Intentionally does NOT require hasLineOfSight; both adult and baby inherit non-LOS pursuit.
@@ -192,7 +206,14 @@ public final class ApocalypseRuleEngine {
             return RuleDecision.deny(RuleDecision.Reason.DENIED_CONTAINER_PROTECTED);
         }
 
-        // All zombie variants (including baby forms and zombified piglins) can break special
+        if (variant.isNetherrackOnlyDigger()) {
+            if (material == Material.NETHERRACK) {
+                return RuleDecision.allow(RuleDecision.Reason.ALLOWED_PIGLIN_NETHERRACK);
+            }
+            return RuleDecision.deny(RuleDecision.Reason.DENIED_PIGLIN_NON_NETHERRACK);
+        }
+
+        // All other zombie variants (including baby forms) can break special
         // utility blocks (torches, lanterns, campfires, jack-o-lanterns) at ANY height within radius.
         if (isSpecialUtilityBlock(material)) {
             return RuleDecision.allow(RuleDecision.Reason.ALLOWED_SPECIAL_UTILITY_BREAK);
@@ -201,13 +222,6 @@ public final class ApocalypseRuleEngine {
         // Baby zombies inherit their parent variant's exact digging rule.
         if (variant.canPlaceAndBreakAnyHeight()) {
             return RuleDecision.allow(RuleDecision.Reason.ALLOWED_VILLAGER_ANY_HEIGHT_BREAK);
-        }
-
-        if (variant.isNetherrackOnlyDigger()) {
-            if (material == Material.NETHERRACK) {
-                return RuleDecision.allow(RuleDecision.Reason.ALLOWED_PIGLIN_NETHERRACK);
-            }
-            return RuleDecision.deny(RuleDecision.Reason.DENIED_PIGLIN_NON_NETHERRACK);
         }
 
         if (variant.isStandardUndergroundDigger()) {
@@ -222,7 +236,7 @@ public final class ApocalypseRuleEngine {
 
     /**
      * Evaluates whether a zombie variant may place a block at target coordinates.
-     * Only ZOMBIE_VILLAGER (adult or baby) may place blocks, at any height within interaction radius.
+     * Villagers may place at any height; other variants obey the configured placement Y limit.
      */
     public RuleDecision canPlaceBlock(
             ZombieVariant variant,
@@ -237,7 +251,12 @@ public final class ApocalypseRuleEngine {
             return RuleDecision.deny(RuleDecision.Reason.DENIED_UNSUPPORTED_VARIANT);
         }
         if (!variant.canPlaceAndBreakAnyHeight()) {
-            return RuleDecision.deny(RuleDecision.Reason.DENIED_VARIANT_CANNOT_PLACE);
+            if (!config.isStandardPlaceEnabled()) {
+                return RuleDecision.deny(RuleDecision.Reason.DENIED_VARIANT_CANNOT_PLACE);
+            }
+            if (blockY > config.getStandardPlaceMaxY()) {
+                return RuleDecision.deny(RuleDecision.Reason.DENIED_ABOVE_STANDARD_PLACE_Y);
+            }
         }
         if (!isWithinInteractionRadius(distanceBlocks)) {
             return RuleDecision.deny(RuleDecision.Reason.DENIED_OUT_OF_RADIUS);
@@ -254,13 +273,18 @@ public final class ApocalypseRuleEngine {
         if (!PluginConfig.isAirMaterial(currentTargetMaterial)) {
             return RuleDecision.deny(RuleDecision.Reason.DENIED_PLACE_BLOCK_NOT_REPLACEABLE);
         }
+        if (variant.isNetherrackOnlyDigger() && materialToPlace != Material.NETHERRACK) {
+            return RuleDecision.deny(RuleDecision.Reason.DENIED_PIGLIN_NON_NETHERRACK);
+        }
         if (materialToPlace == null
                 || isLiquid(materialToPlace)
                 || isProtectedBlock(materialToPlace)
                 || !PluginConfig.isValidPlaceMaterial(materialToPlace)) {
             return RuleDecision.deny(RuleDecision.Reason.DENIED_PLACE_MATERIAL_PROTECTED_OR_LIQUID);
         }
-        return RuleDecision.allow(RuleDecision.Reason.ALLOWED_VILLAGER_ANY_HEIGHT_PLACE);
+        return RuleDecision.allow(variant.canPlaceAndBreakAnyHeight()
+                ? RuleDecision.Reason.ALLOWED_VILLAGER_ANY_HEIGHT_PLACE
+                : RuleDecision.Reason.ALLOWED_STANDARD_PLACE);
     }
 
     /**
